@@ -1,0 +1,5 @@
+campusops.db
+.env
+__pycache__/
+.venv/
+.DS_Store
