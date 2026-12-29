@@ -1,0 +1,37 @@
+:root { --accent: #ff9a5c; --soft: #c3d0de; --good: #6cf0bb; --shade: 8, 14, 22; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; background: #0b1420; color: #fff; font-family: Manrope, sans-serif; }
+[hidden] { display: none !important; }
+
+/* The stage is always 1440 x 810. app.js scales it to fit the window. */
+#stage { position: absolute; left: 50%; top: 50%; width: 1440px; height: 810px; overflow: hidden; transform-origin: 0 0; }
+#poster, #scene, #labels { position: absolute; inset: 0; width: 1440px; height: 810px; }
+#labels { cursor: grab; touch-action: none; }
+
+header { position: absolute; left: 0; top: 0; width: 600px; height: 270px; padding: 34px 170px 0 44px; pointer-events: none; background: radial-gradient(ellipse at 0% 0%, rgba(var(--shade), .92) 32%, rgba(var(--shade), 0) 70%); }
+h1 { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.05; }
+header p { margin: 8px 0 0; font-size: 16px; line-height: 1.4; color: var(--soft); }
+
+#panel { position: absolute; left: 0; bottom: 0; width: 720px; height: 400px; padding: 0 190px 40px 44px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; background: radial-gradient(ellipse at 0% 100%, rgba(var(--shade), .96) 34%, rgba(var(--shade), 0) 71%); }
+#panel p { margin: 0; max-width: 440px; }
+#who { font-size: 18px; font-weight: 600; color: var(--accent); }
+#panel #line { margin-top: 4px; font-size: 31px; font-weight: 700; line-height: 1.14; }
+#panel #detail { margin-top: 8px; font-size: 17px; line-height: 1.45; color: var(--soft); }
+#tests { display: grid; grid-template-columns: max-content 1fr; gap: 5px 22px; margin: 12px 0 0; font-size: 17px; line-height: 1.4; }
+#tests:empty { display: none; }
+#tests dt { color: var(--soft); }
+#tests dd { margin: 0; font-weight: 600; }
+#ask { display: flex; gap: 12px; margin-top: 18px; }
+
+button { font: 600 17px Manrope, sans-serif; cursor: pointer; pointer-events: auto; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.main, .plain { min-height: 46px; padding: 0 20px; border-radius: 10px; color: #fff; }
+.main { border: 0; background: var(--accent); color: #10151b; }
+.plain { border: 1.5px solid rgba(255, 255, 255, .55); background: rgba(var(--shade), .72); }
+#leave { position: absolute; right: 44px; top: 34px; }
+
+#list { position: absolute; right: 0; bottom: 0; width: 380px; height: 470px; padding: 0 44px 40px 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; pointer-events: none; background: radial-gradient(ellipse at 100% 100%, rgba(var(--shade), .95) 46%, rgba(var(--shade), 0) 71%); }
+#list button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0; border: 0; background: none; color: #fff; font-size: 18px; }
+#list button.waiting { color: rgba(255, 255, 255, .62); }
+#list span { font-size: 16px; font-weight: 500; color: var(--accent); }
+#list span.ok { color: var(--good); }

@@ -1,0 +1,10 @@
+{
+  "name": "campusops-ui",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/world.js --bundle --minify --format=iife --outfile=world.js",
+    "start": "python3 -m http.server 8000"
+  },
+  "dependencies": { "@pmndrs/assets": "1.7.0", "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
