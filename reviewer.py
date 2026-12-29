@@ -31,4 +31,6 @@ Steps: {plan["steps"]}"""
             "schema": SCHEMA,
         },
     )
-    return json.loads(response.output_text)
+    result = json.loads(response.output_text)
+    # Only a clear True counts as a yes. Anything else is a no.
+    return {"approved": result["approved"] is True, "reason": result["reason"]}

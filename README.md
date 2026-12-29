@@ -17,6 +17,11 @@ The 3D campus is an unofficial model based on public photos.
 
 The finding always comes from the rules in `devices.py`, so the AI explains faults but does not decide them.
 
+![Reports arriving beside the campus](ui/images/reports.jpg)
+
+Reports arrive in a list beside the campus. Click one, type your own, or walk inside and click a device.
+A second report about the same device joins the ticket that is already open.
+
 ## Run it
 
 ```bash
@@ -40,6 +45,8 @@ To use the terminal instead of the 3D page, run `python3 main.py --fake`.
 | `tickets.py` | Saves tickets in SQLite |
 | `intake.py`, `diagnosis.py`, `reviewer.py` | The three agents |
 | `server.py` | The FastAPI server that joins the agents to the page |
+| `reports.py` | The simulated reports that arrive on the page |
+| `accuracy.py` | Scores Intake on 20 simulated reports |
 | `main.py` | The same help desk in the terminal |
 | `fake_ai.py` | Stand-ins for Gemini, for tests and `--fake` |
 | `ui/` | The 3D page |
@@ -52,11 +59,19 @@ python3 -m unittest
 
 The tests use the stand-ins, so they check the code and the approval rules, not how good Gemini's answers are.
 
+## Accuracy test
+
+`python3 accuracy.py --fake` scores the keyword rules, which get 14 out of 20 right. Rules miss reports that
+don't use the expected words, such as "We stopped getting electricity readings from lab 3".
+
+`python3 accuracy.py` runs the same 20 reports through Gemini. It has not been run yet.
+
 ## Progress
 
 - [x] Rule-based diagnosis and ticket storage
 - [x] Intake, Diagnosis and Reviewer agents
 - [x] Human approval before a ticket is closed
 - [x] 3D web page joined to the agents
-- [ ] Full run with Gemini
-- [ ] Accuracy test on 20 simulated faults
+- [x] List of incoming reports
+- [x] Accuracy test on 20 simulated reports, scored with keyword rules
+- [ ] Full run and accuracy score with Gemini

@@ -37,6 +37,8 @@ Finding: {finding}"""
         },
     )
     plan = json.loads(response.output_text)
+    if not isinstance(plan["steps"], list):
+        raise ValueError("The plan has no list of steps")
     plan["finding"] = finding
     return plan
 

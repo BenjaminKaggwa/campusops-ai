@@ -4,7 +4,7 @@ python3 server.py          uses Gemini (needs GEMINI_API_KEY in .env)
 python3 server.py --fake   uses keyword rules instead of AI, so no key is needed
 """
 import sys
-from pathlib import Path
+import time
 
 import uvicorn
 from dotenv import load_dotenv
@@ -13,34 +13,36 @@ from fastapi.staticfiles import StaticFiles
 from google import genai
 from pydantic import BaseModel, Field
 
-from devices import devices, diagnose, repair
+from devices import devices, repair
 from diagnosis import plan_fix
 from fake_ai import DemoClient
 from intake import read_report
+from reports import REPORTS
 from reviewer import review_plan
-from tickets import close_ticket, create_ticket, setup
+from tickets import close_ticket, create_ticket, find_open_ticket, get_status, setup
 
 app = FastAPI(title="CampusOps AI")
-client = None  # set when the server starts
-jobs = {}  # ticket id -> what the agents have found so far
 
+client = None  # Gemini or the demo rules. Chosen when the server starts.
+jobs = {}  # ticket number -> what the agents have found so far
+inbox = {}  # report number -> its ticket number, or "unclear"
+start_time = time.time()
+
+AI_PROBLEM = "The AI didn't answer. Wait a moment, then try again."
+
+
+# ---------- what the page sends us ----------
 
 class Report(BaseModel):
     message: str = Field(min_length=1, max_length=500)
+    number: int = Field(default=-1, lt=len(REPORTS))  # -1 means it was typed or clicked, not taken from the inbox
 
 
 class Decision(BaseModel):
     approved: bool
 
 
-def ask(agent, *details):
-    """Run one agent. If the AI fails, tell the page instead of crashing."""
-    try:
-        return agent(*details, client)
-    except Exception as error:
-        print(f"{agent.__name__} failed: {error}")
-        raise HTTPException(502, "The AI didn't answer. Wait a moment, then try again.")
-
+# ---------- small helpers ----------
 
 def get_job(ticket_id):
     if ticket_id not in jobs:
@@ -48,60 +50,139 @@ def get_job(ticket_id):
     return jobs[ticket_id]
 
 
+def get_report_state(number):
+    if number not in inbox:
+        return "waiting"
+    if inbox[number] == "unclear":
+        return "unclear"
+    return get_status(inbox[number])
+
+
+# ---------- what the page can ask for ----------
+
 @app.get("/api/status")
 def status():
-    return {
-        "ai": "fake" if isinstance(client, DemoClient) else "gemini",
-        "repaired": [d for d in devices if devices[d].get("repaired")],
-    }
+    ai = "gemini"
+    if isinstance(client, DemoClient):
+        ai = "fake"
+
+    repaired = []
+    for device_id in devices:
+        if "repaired" in devices[device_id]:
+            repaired.append(device_id)
+
+    return {"ai": ai, "repaired": repaired}
 
 
+@app.get("/api/reports")
+def list_reports():
+    seconds = time.time() - start_time
+    arrived = []
+    for number, report in enumerate(REPORTS):
+        if seconds >= report["after"]:
+            arrived.append({
+                "number": number,
+                "message": report["message"],
+                "state": get_report_state(number),
+            })
+    return arrived
+
+
+# Step 1: Intake reads the report and opens a ticket
 @app.post("/api/tickets")
 def intake(report: Report):
-    result = ask(read_report, report.message)
+    try:
+        result = read_report(report.message, client)
+    except Exception as error:
+        print("Intake failed:", error)
+        raise HTTPException(502, AI_PROBLEM)
+
     device_id = result["device_id"]
     if device_id == "unknown":
+        if report.number >= 0:
+            inbox[report.number] = "unclear"
         return {"device_id": "unknown"}
-    ticket_id = create_ticket(device_id, result["summary"])
-    jobs[ticket_id] = {"device_id": device_id, "summary": result["summary"]}
-    return {"ticket": ticket_id, **jobs[ticket_id]}
+
+    # If this device already has an open ticket, use that one
+    ticket_id = find_open_ticket(device_id)
+    if ticket_id is None:
+        ticket_id = create_ticket(device_id, result["summary"])
+
+    if report.number >= 0:
+        inbox[report.number] = ticket_id
+    jobs[ticket_id] = {
+        "device_id": device_id,
+        "summary": result["summary"],
+        "plan": None,
+        "review": None,
+    }
+    return {"ticket": ticket_id, "device_id": device_id}
 
 
+# Step 2: Diagnosis checks the device and writes a plan
 @app.post("/api/tickets/{ticket_id}/diagnosis")
 def diagnosis(ticket_id: int):
     job = get_job(ticket_id)
+    try:
+        plan = plan_fix(job["device_id"], job["summary"], client)
+    except Exception as error:
+        print("Diagnosis failed:", error)
+        raise HTTPException(502, AI_PROBLEM)
+
+    job["plan"] = plan
     job["review"] = None  # a new plan always needs a new review
-    job["plan"] = ask(plan_fix, job["device_id"], job["summary"])
-    tests = devices[job["device_id"]].get("tests", {})
-    healthy = diagnose(job["device_id"]) == "Device looks healthy"
-    return {**job["plan"], "tests": tests, "healthy": healthy}
+    return {
+        "finding": plan["finding"],
+        "explanation": plan["explanation"],
+        "steps": plan["steps"],
+        "tests": devices[job["device_id"]]["tests"],
+        "healthy": plan["finding"] == "Device looks healthy",
+    }
 
 
+# Step 3: Reviewer checks the plan is safe
 @app.post("/api/tickets/{ticket_id}/review")
 def review(ticket_id: int):
     job = get_job(ticket_id)
-    if not job.get("plan"):
+    plan = job["plan"]
+    if plan is None:
         raise HTTPException(409, "Diagnosis has to finish first.")
-    job["review"] = ask(review_plan, job["plan"])
-    return job["review"]
+    try:
+        result = review_plan(plan, client)
+    except Exception as error:
+        print("Review failed:", error)
+        raise HTTPException(502, AI_PROBLEM)
+
+    # If Diagnosis made a new plan while we waited, this review is out of date
+    if job["plan"] is not plan:
+        raise HTTPException(409, "The plan changed. Review it again.")
+    job["review"] = result
+    return result
 
 
+# Step 4: a person says yes or no
 @app.post("/api/tickets/{ticket_id}/decision")
 def decision(ticket_id: int, choice: Decision):
     job = get_job(ticket_id)
-    if choice.approved:
-        # A person can't approve something the reviewer hasn't passed
-        if not job.get("review") or not job["review"]["approved"]:
-            raise HTTPException(409, "The reviewer hasn't approved this plan.")
+
+    if not choice.approved:
+        del jobs[ticket_id]
+        return {"status": "open"}
+
+    # Nobody can approve a plan that the reviewer hasn't passed
+    if job["review"] is None or not job["review"]["approved"]:
+        raise HTTPException(409, "The reviewer hasn't approved this plan.")
+
+    if job["plan"]["finding"] != "Device looks healthy":
         repair(job["device_id"])
-        devices[job["device_id"]]["repaired"] = True
-        close_ticket(ticket_id)
+    close_ticket(ticket_id)
     del jobs[ticket_id]
-    return {"status": "closed" if choice.approved else "open"}
+    return {"status": "closed"}
 
 
-# This goes last, so /api addresses are matched first. Only ui/ is shared, never .env.
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "ui", html=True))
+# This goes last, so the /api addresses above are checked first.
+# Only the ui folder is shared, so nobody can open .env.
+app.mount("/", StaticFiles(directory="ui", html=True))
 
 
 if __name__ == "__main__":
@@ -114,6 +195,8 @@ if __name__ == "__main__":
         try:
             client = genai.Client()
         except ValueError:
-            sys.exit("No Gemini key found. Put GEMINI_API_KEY in .env, or run: python3 server.py --fake")
+            print("No Gemini key found. Put GEMINI_API_KEY in .env,")
+            print("or run: python3 server.py --fake")
+            sys.exit(1)
     print("Open http://localhost:8000")
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")

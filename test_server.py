@@ -19,6 +19,7 @@ class ServerTests(unittest.TestCase):
         tickets.DB = os.path.join(self.folder.name, "test.db")
         tickets.setup()
         server.jobs.clear()
+        server.inbox.clear()
         server.client = DemoClient()
 
     def tearDown(self):
@@ -69,11 +70,50 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(result, {"device_id": "unknown"})
         self.assertEqual(tickets.list_tickets(), [])
 
+    def test_repeat_report_joins_the_open_ticket(self):
+        self.assertEqual(self.report(), self.report("Lab 3 door is still broken"))
+        self.assertEqual(len(tickets.list_tickets()), 1)
+
+    def test_inbox_follows_the_ticket(self):
+        first = server.list_reports()[0]
+        self.assertEqual(first["state"], "waiting")
+        report = server.Report(message=first["message"], number=0)
+        ticket = server.intake(report)["ticket"]
+        self.assertEqual(server.list_reports()[0]["state"], "open")
+        server.diagnosis(ticket)
+        server.review(ticket)
+        self.decide(ticket, True)
+        self.assertEqual(server.list_reports()[0]["state"], "closed")
+
     def test_ai_failure_is_reported(self):
         server.client = FakeClient([])  # no answers left, so it breaks
         with self.assertRaises(HTTPException) as caught:
             self.report()
         self.assertEqual(caught.exception.status_code, 502)
+
+    def test_reviewer_must_clearly_say_yes(self):
+        for answer in ["false", "true", None]:
+            server.client = FakeClient(DEMO_ANSWERS[:2] + [{"approved": answer, "reason": "?"}])
+            ticket = self.report()
+            server.diagnosis(ticket)
+            server.review(ticket)
+            with self.assertRaises(HTTPException):
+                self.decide(ticket, True)
+
+    def test_badly_shaped_plan_is_reported(self):
+        bad_plan = {"explanation": "No power", "steps": "Turn it on"}
+        server.client = FakeClient([DEMO_ANSWERS[0], bad_plan])
+        ticket = self.report()
+        with self.assertRaises(HTTPException) as caught:
+            server.diagnosis(ticket)
+        self.assertEqual(caught.exception.status_code, 502)
+
+    def test_healthy_device_is_not_marked_repaired(self):
+        ticket = self.report("Is the main door locking properly?")
+        server.diagnosis(ticket)
+        server.review(ticket)
+        self.decide(ticket, True)
+        self.assertNotIn("repaired", devices.devices["door-main"])
 
     def test_every_device_can_be_diagnosed(self):
         for device_id in list(devices.devices):

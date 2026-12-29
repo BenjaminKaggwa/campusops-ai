@@ -1,10 +1,9 @@
-"""Stand-ins for Gemini. Neither class uses any AI.
+"""Stand-ins for Gemini. There is no AI in this file.
 
-FakeClient gives the exact answers you hand it. The tests use it.
-DemoClient uses simple keyword rules, so the web page works without a key.
+FakeClient gives back the answers you hand it. The tests use it.
+DemoClient uses simple keyword rules, so the page works without a key.
 """
 import json
-import re
 
 from devices import devices
 
@@ -17,7 +16,7 @@ class FakeResponse:
 class FakeClient:
     def __init__(self, answers):
         self.answers = list(answers)
-        self.interactions = self
+        self.interactions = self  # so client.interactions.create() works, like Gemini's
 
     def create(self, **details):
         return FakeResponse(self.answers.pop(0))
@@ -32,23 +31,36 @@ DEMO_ANSWERS = [
     {"approved": True, "reason": "The steps are safe and match the finding."},
 ]
 
-TYPE_WORDS = {
-    "door": ["door", "lock", "card", "get into", "get in"],
-    "wifi": ["wi-fi", "wifi", "wireless", "access point"],
-    "cctv": ["camera", "cctv"],
-    "meter": ["meter", "power readings"],
-    "switch": ["switch", "row"],
-    "port": ["wall port", "socket"],
-    "pc": ["computer", "pc"],
+# Words that tell us the kind of device
+KIND_WORDS = {
+    "wall port": "port",
+    "socket": "port",
+    "door": "door",
+    "card": "door",
+    "get into": "door",
+    "wi-fi": "wifi",
+    "wifi": "wifi",
+    "wireless": "wifi",
+    "camera": "cctv",
+    "cctv": "cctv",
+    "meter": "meter",
+    "switch": "switch",
+    "computer": "pc",
+    "pc": "pc",
 }
+
+# Words that tell us the place
 PLACE_WORDS = {
-    "lab-3": ["lab 3"],
-    "cafe": ["café", "cafe", "food court"],
-    "lobby": ["lobby"],
-    "main": ["main"],
-    "library": ["library"],
-    "block-b": ["block b"],
+    "lab 3": "lab-3",
+    "café": "cafe",
+    "cafe": "cafe",
+    "lobby": "lobby",
+    "main": "main",
+    "library": "library",
+    "block b": "block-b",
 }
+
+# How to fix each finding. The key is how the finding starts.
 STEPS = {
     "No power": ["Reseat the cable at the power supply", "Test the device again"],
     "Port": ["Find what tripped the port", "Re-enable the port and watch it"],
@@ -60,26 +72,38 @@ STEPS = {
 }
 
 
-def has_word(text, words):
-    return any(re.search(rf"\b{re.escape(word)}\b", text) for word in words)
+def find_word(text, words):
+    """Return what the first matching word means, or None."""
+    for word in words:
+        if word in text:
+            return words[word]
+    return None
 
 
 def guess_device(report):
     text = report.lower()
+
+    # The report might already contain the id, like "door-lab-3"
     for device_id in devices:
         if device_id in text:
             return device_id
-    matches = [
-        device_id
-        for device_id in devices
-        for kind, place in [device_id.split("-", 1)]
-        if has_word(text, TYPE_WORDS[kind]) and has_word(text, PLACE_WORDS[place])
-    ]
-    return matches[0] if len(matches) == 1 else "unknown"
+
+    kind = find_word(text, KIND_WORDS)
+    place = find_word(text, PLACE_WORDS)
+    if kind is None or place is None:
+        return "unknown"
+
+    device_id = kind + "-" + place
+    if device_id in devices:
+        return device_id
+    return "unknown"
 
 
-def line_after(prompt, label):
-    return prompt.split(label, 1)[1].split("\n", 1)[0].strip()
+def choose_steps(finding):
+    for start in STEPS:
+        if finding.startswith(start):
+            return STEPS[start]
+    return ["Ask a technician to look at it"]
 
 
 class DemoClient:
@@ -87,11 +111,13 @@ class DemoClient:
         self.interactions = self
 
     def create(self, input, **details):
+        # Each agent's prompt says which agent it is
         if "intake agent" in input:
-            report = input.split("Report:", 1)[1].strip()
-            return FakeResponse({"device_id": guess_device(report), "summary": report})
-        if "diagnosis agent" in input:
-            finding = line_after(input, "Finding:")
-            steps = next(s for start, s in STEPS.items() if finding.startswith(start))
-            return FakeResponse({"explanation": finding, "steps": steps})
-        return FakeResponse({"approved": True, "reason": "The steps match the finding."})
+            report = input.split("Report:")[1].strip()
+            answer = {"device_id": guess_device(report), "summary": report}
+        elif "diagnosis agent" in input:
+            finding = input.split("Finding:")[1].strip()
+            answer = {"explanation": finding, "steps": choose_steps(finding)}
+        else:
+            answer = {"approved": True, "reason": "The steps match the finding."}
+        return FakeResponse(answer)

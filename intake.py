@@ -38,6 +38,8 @@ Report: {message}"""
         },
     )
     result = json.loads(response.output_text)
+    if not isinstance(result["summary"], str):
+        raise ValueError("The summary is missing")
     if result["device_id"] not in devices:
         result["device_id"] = "unknown"
     return result

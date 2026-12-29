@@ -6,7 +6,7 @@ from diagnosis import plan_fix
 from fake_ai import DemoClient
 from intake import read_report
 from reviewer import review_plan
-from tickets import close_ticket, create_ticket, setup
+from tickets import close_ticket, create_ticket, find_open_ticket, setup
 
 
 def ask_human(plan):
@@ -22,7 +22,9 @@ def handle_report(message, client, approve):
     if report["device_id"] == "unknown":
         return "Need more information: which device or location?"
 
-    ticket_id = create_ticket(report["device_id"], report["summary"])
+    ticket_id = find_open_ticket(report["device_id"])
+    if ticket_id is None:
+        ticket_id = create_ticket(report["device_id"], report["summary"])
     plan = plan_fix(report["device_id"], report["summary"], client)
     review = review_plan(plan, client)
 
@@ -41,5 +43,10 @@ if __name__ == "__main__":
         client = DemoClient()
         print("FAKE MODE: simple keyword rules, no AI")
     else:
-        client = genai.Client()
+        try:
+            client = genai.Client()
+        except ValueError:
+            print("No Gemini key found. Put GEMINI_API_KEY in .env,")
+            print("or run: python3 main.py --fake")
+            sys.exit(1)
     print(handle_report(input("What's the problem? "), client, ask_human))

@@ -28,6 +28,19 @@ def list_tickets():
     with sqlite3.connect(DB) as conn:
         return conn.execute("SELECT * FROM tickets").fetchall()
 
+def find_open_ticket(device_id):
+    """Find the open ticket for a device, so repeat reports don't make duplicates."""
+    for ticket_id, ticket_device, message, diagnosis, status in list_tickets():
+        if ticket_device == device_id and status == "open":
+            return ticket_id
+    return None
+
+def get_status(wanted_id):
+    for ticket_id, ticket_device, message, diagnosis, status in list_tickets():
+        if ticket_id == wanted_id:
+            return status
+    return None
+
 def close_ticket(ticket_id):
     with sqlite3.connect(DB) as conn:
         cursor = conn.execute(
