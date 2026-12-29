@@ -11,6 +11,8 @@ let scene = { mode: "outside", step: -1, devices: [] }; // what the 3D campus is
 let job = null; // the report being worked on
 let notice = null; // a short message that isn't about a report
 let ai = ""; // "gemini" or "fake"
+let reports = []; // what people on campus have sent in
+const seen = new Set(); // reports already shown, so only new ones light up
 
 // ---------- talking to the Python server ----------
 
@@ -34,11 +36,12 @@ function busy() {
   return (job && !job.finished) || (scene.step >= 0 && scene.step < 6);
 }
 
-function report(message, clicked) {
+// "clicked" is a device id, or null. "number" is a report from the inbox, or -1.
+function report(message, clicked = null, number = -1) {
   if (busy()) return;
   notice = null;
   // A clicked device sends its id too, so Intake knows which "this" you mean.
-  job = { shown: message, message: clicked ? `${message} (${clicked})` : message, device: clicked };
+  job = { shown: message, message: clicked ? `${message} (${clicked})` : message, device: clicked, number };
   if (clicked) world.visit(clicked);
   work();
 }
@@ -50,10 +53,11 @@ async function work() {
   draw();
   try {
     if (!mine.ticket) {
-      const answer = await call("api/tickets", { message: mine.message });
+      const answer = await call("api/tickets", { message: mine.message, number: mine.number });
       if (answer.device_id === "unknown") {
         mine.unknown = mine.finished = true;
         world.stop();
+        loadReports();
         return draw();
       }
       if (answer.device_id !== mine.device) mine.offMap = !world.visit(answer.device_id);
@@ -86,20 +90,38 @@ async function decide(approved) {
   const mine = job;
   if (mine.sending) return;
   mine.sending = true;
-  mine.decisionError = null;
   draw();
   try {
     mine.result = (await call(`api/tickets/${mine.ticket}/decision`, { approved })).status;
     mine.finished = true;
     approved ? world.approve() : world.reject();
   } catch (error) {
-    mine.decisionError = error.message;
+    mine.error = error.message;
   }
   mine.sending = false;
   draw();
+  loadReports();
+}
+
+async function loadReports() {
+  let latest;
+  try {
+    latest = await call("api/reports");
+  } catch {
+    return; // try again next time
+  }
+  // Only redraw when something changed, so the keyboard position isn't lost.
+  if (JSON.stringify(latest) === JSON.stringify(reports)) return;
+  reports = latest;
+  draw();
+}
+
+function nextReport() {
+  return reports.find((item) => item.state === "waiting");
 }
 
 function giveUp() {
+  job.error = null;
   job.stopped = job.finished = true;
   world.stop();
   draw();
@@ -109,7 +131,8 @@ function giveUp() {
 
 // Which step to describe. Devices that aren't in the 3D campus follow the server alone.
 function currentStep() {
-  if (!job.offMap) return scene.step;
+  // Ignore the 3D step until the agents reach this report's device.
+  if (!job.offMap) return scene.dev && scene.dev.id === job.device ? scene.step : -1;
   if (job.result) return job.result === "closed" ? 6 : 7;
   return job.review ? 4 : job.plan ? 3 : 2;
 }
@@ -117,7 +140,7 @@ function currentStep() {
 // Returns [who is speaking, headline, detail].
 function message() {
   if (notice) return notice;
-  const showJob = job && (!job.finished || job.unknown || job.offMap || scene.step >= 0);
+  const showJob = job && (!job.finished || job.unknown || job.offMap || job.refused || job.stopped || scene.step >= 0);
   if (!showJob) {
     if (scene.mode === "entering") return ["Going in", scene.placeName, ""];
     if (scene.mode !== "inside") return ["Outside", "Choose a place to enter", "Click Lab 3 or Centre Point. Drag to look around."];
@@ -141,7 +164,7 @@ function message() {
     return ["Diagnosis agent", job.plan.finding, ""];
   }
   if (step === 3) return job.review ? ["Reviewer agent", "Safe to try", job.review.reason] : ["Reviewer agent", "Checking the plan", ""];
-  if (step === 4) return ["Your decision", job.plan.healthy ? `Close ${ticket.toLowerCase()}?` : "Approve this fix?", job.decisionError || (job.plan.explanation === job.plan.finding ? "" : job.plan.explanation)];
+  if (step === 4) return ["Your decision", job.plan.healthy ? `Close ${ticket.toLowerCase()}?` : "Approve this fix?", job.plan.explanation === job.plan.finding ? "" : job.plan.explanation];
   if (step === 7) return ["Rejected", ticket + " stays open", "Nothing was changed. Choose the device again to retry."];
   if (step === 5 && !job.plan.healthy && !scene.devices.find((device) => device.id === job.device).ok) return [ticket + " approved", "Running the fix", ""];
   const done = job.offMap ? job.device + " is working" : scene.dev.done;
@@ -170,6 +193,31 @@ function addButton(name, status, ok, waiting, onClick) {
   $("list").append(button);
 }
 
+const STATES = { waiting: "Waiting", open: "Ticket open", closed: "Fixed", unclear: "Needs more detail" };
+
+// The list of reports, shown on the right when you are outside.
+function drawReports() {
+  $("inbox").hidden = scene.mode !== "outside" || reports.length === 0;
+  if ($("inbox").hidden) return;
+  const waiting = reports.filter((item) => item.state === "waiting").length;
+  $("waiting").textContent = waiting ? waiting + " waiting. Click one to send the agents." : "Nothing is waiting.";
+  $("reports").replaceChildren();
+  for (const item of reports) {
+    const button = document.createElement("button");
+    const label = document.createElement("span");
+    const current = job && !job.finished && job.number === item.number;
+    button.textContent = item.message;
+    label.textContent = current ? "In progress" : STATES[item.state];
+    label.className = item.state === "closed" ? "ok" : "";
+    button.disabled = item.state === "closed" || Boolean(busy());
+    button.onclick = () => report(item.message, null, item.number);
+    if (!seen.has(item.number)) button.className = "new";
+    seen.add(item.number);
+    button.append(label);
+    $("reports").append(button);
+  }
+}
+
 function draw() {
   if (!world) return;
   const inside = scene.mode === "inside";
@@ -193,6 +241,9 @@ function draw() {
   $("yes").textContent = job && job.error ? "Try again" : job && job.plan && job.plan.healthy ? "Close ticket" : "Approve";
   $("no").textContent = job && job.error ? "Stop" : job && job.plan && job.plan.healthy ? "Keep it open" : "Reject";
   $("yes").disabled = $("no").disabled = Boolean(job && job.sending);
+
+  $("next").hidden = !(job && job.finished && !busy() && nextReport());
+  drawReports();
 
   $("tests").replaceChildren();
   if (working && job.plan && step === 2 && !job.offMap) {
@@ -247,6 +298,10 @@ $("leave").onclick = () => {
 };
 $("yes").onclick = () => (job.error ? work() : decide(true));
 $("no").onclick = () => (job.error ? giveUp() : decide(false));
+$("next").onclick = () => {
+  const item = nextReport();
+  report(item.message, null, item.number);
+};
 $("report").onsubmit = (event) => {
   event.preventDefault();
   const text = $("message").value.trim();
@@ -290,7 +345,11 @@ async function start() {
     return fail("This browser can’t show 3D", "Turn on hardware acceleration, or try Chrome on a laptop.");
   }
   world.sync(status.repaired);
-  draw();
+  loadReports();
+  // New reports keep arriving, so check for them while you are outside.
+  setInterval(() => {
+    if (scene.mode === "outside" && !busy()) loadReports();
+  }, 5000);
 }
 
 start();

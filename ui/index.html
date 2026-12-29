@@ -18,11 +18,17 @@
     <div aria-live="polite"><p id="who"></p><p id="line">Loading the campus</p><p id="detail"></p></div>
     <dl id="tests"></dl>
     <ol id="steps"></ol>
+    <button id="next" class="main" hidden>Next report</button>
     <form id="report">
       <label for="message">Or type the problem</label>
       <div><input id="message" maxlength="500" autocomplete="off" placeholder="The lab 3 camera is black"><button class="main">Send</button></div>
     </form>
     <div id="ask" hidden><button id="yes" class="main">Approve</button><button id="no" class="plain">Reject</button></div>
+  </section>
+  <section id="inbox" hidden aria-label="Reports from campus">
+    <h2>Reports</h2>
+    <p id="waiting" aria-live="polite"></p>
+    <div id="reports"></div>
   </section>
   <nav id="list" aria-label="Places and devices"></nav>
 </main>

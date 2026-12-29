@@ -44,3 +44,17 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #list span { font-size: 16px; font-weight: 500; color: var(--accent); }
 #list span.ok { color: var(--good); }
 button:disabled { opacity: .5; cursor: default; }
+
+#inbox { position: absolute; right: 0; top: 0; width: 500px; height: 810px; padding: 34px 44px 0 116px; pointer-events: none; background: linear-gradient(90deg, rgba(var(--shade), 0), rgba(var(--shade), .93) 34%); }
+#inbox:not([hidden]) ~ #list { background: none; }
+#inbox h2 { margin: 0; font-size: 24px; font-weight: 700; }
+#waiting { margin: 2px 0 10px; font-size: 16px; color: var(--soft); }
+#reports button { display: block; width: 100%; padding: 7px 0; border: 0; border-top: 1px solid rgba(255, 255, 255, .2); background: none; color: #fff; font-size: 16px; line-height: 1.35; text-align: left; }
+#reports button:hover:not(:disabled) { color: var(--accent); }
+#reports button:disabled { opacity: 1; color: rgba(255, 255, 255, .62); }
+#reports span { display: block; font-size: 15px; font-weight: 500; color: var(--accent); }
+#reports span.ok { color: var(--good); }
+#reports .new { animation: arrive 1.6s ease-out; }
+@keyframes arrive { from { background: rgba(255, 154, 92, .45); } }
+@media (prefers-reduced-motion: reduce) { #reports .new { animation: none; } }
+#next { align-self: flex-start; margin-top: 16px; }
