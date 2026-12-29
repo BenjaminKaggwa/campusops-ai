@@ -403,6 +403,11 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       if (!WHERE[id]) return false;
       target = id;
       allow = 0;
+      if (step >= 6) {
+        step = -1;
+        dev = null;
+        emit();
+      }
       return true;
     },
     // The server has answered, so the animation may run up to this step.
