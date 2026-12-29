@@ -21,6 +21,12 @@ const FINAL = {
     "uniform sampler2D tDiffuse;uniform float uT,uV,uG;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23))+uT)*43758.5);}void main(){vec2 d=vUv-.5;vec4 c=texture2D(tDiffuse,vUv);c.rgb*=1.-uV*smoothstep(.25,.85,length(d)*1.15);c.rgb+=(h(vUv*900.)-.5)*uG;gl_FragColor=vec4(c.rgb,1.);}",
 };
 const NAMES = ["Intake", "Diagnosis", "Reviewer"],
+  // Where each agent hovers while working: across, then up. 0 is the middle of the screen, 1 is the edge.
+  SPOTS = [
+    [-0.5, 0.36],
+    [0.36, 0.5],
+    [0.62, 0.14],
+  ],
   PLACES = { lab: "Lab 3", centre: "Centre Point" },
   HOLD = [2.4, 3, 7.2, 4.4, 1e9, 5],
   WHERE = {
@@ -187,9 +193,10 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     { id: "lab", at: V(-10.2, y0 + 6.7, 7.6), box: new THREE.Box3(V(-13.7, y0, 5.2), V(-3.8, y0 + 6.5, 10)), to: V(-8.7, y0 + 3.4, 9.8) },
     { id: "centre", tall: 1, at: V(2.2, y0 + 7.5, 4), box: new THREE.Box3(V(-3.8, y0, -9), V(6, y0 + 7.4, 15)), to: V(0.4, y0 + 3.6, 12) },
   ];
-  let earth = null;
+  let earth = null,
+    earthReady = null;
   if (kind === "orbit" && A.day)
-    fetch(A.day)
+    earthReady = fetch(A.day)
       .then((r) => r.blob())
       .then(createImageBitmap)
       .then((b) => {
@@ -205,7 +212,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         sky = backdrop(kind, earth),
         S = (id === "lab" ? lab : centre)({ scene, env, sky, theme: kind });
       scene.background = new THREE.Color(kind === "night" ? 0x1a2c42 : kind === "orbit" ? 0x010205 : 0x052321);
-      const k = S.scale * (id === "lab" ? 0.72 : 1) * (kind === "orbit" ? 0.74 : kind === "layers" ? 0.92 : 0.92),
+      const k = S.scale * (id === "lab" ? 0.6 : 1) * (kind === "orbit" ? 0.74 : kind === "layers" ? 0.92 : 0.92),
         ag = [0, 1, 2].map((i) => {
           const a = kind === "orbit" ? satellite() : kind === "layers" ? orb() : drone(),
             w = new THREE.Group();
@@ -414,6 +421,10 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     advance(n) {
       allow = Math.max(allow, n);
     },
+    // The line under each agent's name: [Intake, Diagnosis, Reviewer].
+    say(texts) {
+      texts.forEach((text, i) => (tags[i] = text));
+    },
     // Devices that were already repaired when the page opened.
     sync(ids) {
       ids.forEach((id) => fixed.add(id));
@@ -514,7 +525,6 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     S.devices.forEach((d) => d.set(ok(d) || (d.healthy && step === 5 && dev === d), k, dt));
     const run = dev && step >= 0 && step <= 5,
       n = dev ? dev.n : null,
-      tan = n ? tmp.set(n.z, 0, -n.x).normalize().clone() : null,
       sz = r.id === "lab" ? 1 : 2.1;
     const TT = dev ? t + (dev.run ? 0 : 1.9) : 0,
       B0 = dev && !ok(dev) ? (dev.brk ?? 1) : 1;
@@ -544,12 +554,18 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       const go = run && step >= (i === 0 ? 0 : i + 1) && step < 5;
       let p;
       if (go) {
-        p = dev.at
+        // Pick a spot on the screen for each agent, so all three stay in shot.
+        const [sx, sy] = SPOTS[i],
+          far = dev.view.distanceTo(dev.at) * 0.7,
+          half = Math.tan(THREE.MathUtils.degToRad(r.cam.fov / 2)) * far,
+          ahead = dev.at.clone().sub(dev.view).normalize(),
+          side = ahead.clone().cross(up).normalize(),
+          above = side.clone().cross(ahead);
+        p = dev.view
           .clone()
-          .addScaledVector(n, Math.min((i === 1 ? 1.15 : 0.95) * sz, dev.view.distanceTo(dev.at) * 0.46, lim ? 0.68 : 9))
-          .addScaledVector(tan, (lim ? [-0.8, 0.5, 0.98] : [-1.02, 0.5, 1.3])[i] * sz);
-        p.y = dev.at.y + dev.up * sz + (i === 1 ? (dev.id === "pc-lab-3" ? 0.3 : 0.34) : 0.06) * sz;
-        if (r.id === "lab") p.y = Math.min(dev.id === "wifi-lab-3" ? 2.62 : 2.3, Math.max(1.2, p.y));
+          .addScaledVector(ahead, far)
+          .addScaledVector(side, sx * half * (16 / 9))
+          .addScaledVector(above, sy * half);
       } else p = S.idle[i].clone();
       p.y += Math.sin(k * 1.4 + i * 2) * 0.035 * sz;
       const d = g.w.position.distanceTo(p);
@@ -695,12 +711,36 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       c2.textAlign = "center";
       c2.fillText(text, x, Y + H / 2 + f * 0.35);
     };
+  // The name over each agent, and what it is doing. "big" is for the agent at work.
+  const tags = ["", "", ""];
+  function agentTag(x, y, i, big) {
+    const sub = big ? tags[i] : "";
+    c2.textAlign = "center";
+    c2.font = `500 15px ${font}, sans-serif`;
+    const wide = sub ? c2.measureText(sub).width : 0;
+    c2.font = `700 ${big ? 20 : 16}px ${font}, sans-serif`;
+    const w = Math.max(wide, c2.measureText(NAMES[i]).width) + 26,
+      h = sub ? 52 : big ? 36 : 28;
+    x = Math.max(w / 2 + 8, Math.min(1432 - w / 2, x));
+    y = Math.max(h + 104, y);
+    c2.fillStyle = "rgba(8,14,20,.86)";
+    c2.beginPath();
+    c2.roundRect(x - w / 2, y - h, w, h, 8);
+    c2.fill();
+    c2.fillStyle = "#fff";
+    c2.fillText(NAMES[i], x, y - h + (big ? 24 : 20));
+    if (sub) {
+      c2.fillStyle = "#ffc79a";
+      c2.font = `500 15px ${font}, sans-serif`;
+      c2.fillText(sub, x, y - 10);
+    }
+  }
   function paint(dt) {
     tick++;
     let st = out;
     const lookIn = place && (mode === "inside" || mode === "leaving");
     if (mode === "entering") {
-      fly = Math.min(1, fly + dt / 1.9);
+      fly = Math.min(1, fly + dt / 1.6);
       fade = ease((fly - 0.72) / 0.28);
       if (fly >= 1) {
         arrive();
@@ -714,7 +754,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         emit();
       }
     } else {
-      fade = Math.max(0, fade - dt * 1.6);
+      fade = Math.max(0, fade - dt * 2.6);
       if (mode === "outside" && fly > 0) {
         fly = Math.max(0, fly - dt / 1.7);
         if (!fly) {
@@ -753,20 +793,10 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         if (busy)
           r.ag.forEach((g, i) => {
             const p = g.w.position.clone();
-            p.y += 0.3 * (r.id === "lab" ? 1 : 2);
+            p.y += 0.17 * (r.id === "lab" ? 1 : 2.6);
             const s = p.project(r.cam);
             if (s.z > 1) return;
-            const on = g.on > 0.3;
-            c2.font = `600 ${on ? 21 : 16}px ${font}, sans-serif`;
-            c2.textAlign = "center";
-            c2.lineWidth = 5;
-            c2.lineJoin = "round";
-            c2.strokeStyle = "rgba(6,10,16,.78)";
-            const x = (s.x + 1) * 720,
-              y = (1 - s.y) * 405;
-            c2.strokeText(NAMES[i], x, y);
-            c2.fillStyle = on ? "#ffc79a" : "#fff";
-            c2.fillText(NAMES[i], x, y);
+            agentTag((s.x + 1) * 720, (1 - s.y) * 405, i, g.on > 0.3);
           });
       }
     } else {
@@ -789,15 +819,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
           .forEach((l) => {
             const p = l.at.clone().project(oc);
             if (p.z > 1) return;
-            c2.font = `600 19px ${font}, sans-serif`;
-            c2.textAlign = "center";
-            c2.lineWidth = 4;
-            c2.strokeStyle = "rgba(4,8,14,.7)";
-            const x = (p.x + 1) * 720,
-              y = (1 - p.y) * 405 - (l.bare ? 0 : 20);
-            c2.strokeText(l.text, x, y);
-            c2.fillStyle = "#fff";
-            c2.fillText(l.text, x, y);
+            agentTag((p.x + 1) * 720, (1 - p.y) * 405 - (l.bare ? 0 : 14), NAMES.indexOf(l.text), true);
           });
         hot.forEach((h) => {
           const n = rooms[h.id] ? left(h.id) : -1;
@@ -995,6 +1017,38 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
   });
   requestAnimationFrame(frame);
   emit();
+  // Build a room, prepare its shaders, and draw it once out of sight.
+  // Without this, the first Enter has to do it all and the animation freezes.
+  const prepare = async (id) => {
+    const r = room(id),
+      s = r.S.start,
+      hidden = [];
+    r.cam.position.copy(s.p);
+    r.cam.lookAt(s.look);
+    r.S.light?.(1);
+    r.S.devices.forEach((d) => d.set(false, 0, 0));
+    R.setRenderTarget(r.st.comp.renderTarget1); // so the shaders match the ones used later
+    const compiled = R.compileAsync(r.scene, r.cam);
+    R.setRenderTarget(null);
+    await compiled;
+    if (dead) return;
+    r.scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    r.st.comp.render(0.016);
+    hidden.forEach((o) => (o.visible = false));
+  };
+  api.prepare = async () => {
+    await earthReady;
+    for (const id of ["lab", "centre"]) {
+      if (dead) return;
+      await prepare(id);
+      await new Promise((done) => setTimeout(done, 30));
+    }
+  };
   return api;
 }
 window.CampusWorld = { mount: mountWorld };
