@@ -12,7 +12,7 @@ header { position: absolute; left: 0; top: 0; width: 600px; height: 270px; paddi
 h1 { margin: 0; font-size: 34px; font-weight: 700; line-height: 1.05; }
 header p { margin: 8px 0 0; font-size: 16px; line-height: 1.4; color: var(--soft); }
 
-#panel { position: absolute; left: 0; bottom: 0; width: 720px; height: 400px; padding: 0 190px 40px 44px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; background: radial-gradient(ellipse at 0% 100%, rgba(var(--shade), .96) 34%, rgba(var(--shade), 0) 71%); }
+#panel { position: absolute; left: 0; bottom: 0; width: 720px; height: 440px; padding: 0 190px 40px 44px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; background: radial-gradient(ellipse at 0% 100%, rgba(var(--shade), .96) 34%, rgba(var(--shade), 0) 71%); }
 #panel p { margin: 0; max-width: 440px; }
 #who { font-size: 18px; font-weight: 600; color: var(--accent); }
 #panel #line { margin-top: 4px; font-size: 31px; font-weight: 700; line-height: 1.14; }
@@ -21,6 +21,14 @@ header p { margin: 8px 0 0; font-size: 16px; line-height: 1.4; color: var(--soft
 #tests:empty { display: none; }
 #tests dt { color: var(--soft); }
 #tests dd { margin: 0; font-weight: 600; }
+#steps { margin: 10px 0 0; padding-left: 22px; max-width: 460px; font-size: 17px; line-height: 1.4; color: var(--soft); }
+#steps:empty { display: none; }
+#report { margin-top: 16px; pointer-events: auto; max-width: 460px; }
+#report label { font-size: 16px; color: var(--soft); }
+#report div { display: flex; gap: 10px; margin-top: 6px; }
+#message { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1.5px solid rgba(255, 255, 255, .55); border-radius: 10px; background: rgba(var(--shade), .8); color: #fff; font: 500 17px Manrope, sans-serif; }
+#message::placeholder { color: rgba(255, 255, 255, .6); }
+#message:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #ask { display: flex; gap: 12px; margin-top: 18px; }
 
 button { font: 600 17px Manrope, sans-serif; cursor: pointer; pointer-events: auto; }
@@ -35,3 +43,4 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #list button.waiting { color: rgba(255, 255, 255, .62); }
 #list span { font-size: 16px; font-weight: 500; color: var(--accent); }
 #list span.ok { color: var(--good); }
+button:disabled { opacity: .5; cursor: default; }

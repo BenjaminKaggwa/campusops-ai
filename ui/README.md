@@ -4,18 +4,14 @@ Walk into a campus building, click a broken device, and watch three agents work 
 Intake matches the report to a device, Diagnosis follows the cable and tests it,
 Reviewer checks the plan, and a person approves or rejects the fix.
 
-**This is a simulation.** The reports, readings and answers are scripted.
-It is not connected to the Python agents in this repository yet.
+The page shows the real progress of the Python agents in this repository. Each part of the animation
+waits for the matching agent's answer. The devices, faults and repairs are simulated.
 
 ## Run it
 
-```bash
-cd ui
-python3 -m http.server 8000
-```
+Start the server from the main folder, not from here. See the [main README](../README.md).
 
-Open http://localhost:8000 for drones, or http://localhost:8000/?agents=satellites for satellites.
-A laptop with a graphics chip works best.
+A laptop with a graphics chip works best. Add `?agents=satellites` to the address to swap the drones for satellites.
 
 ## What you can click
 
@@ -33,7 +29,8 @@ Centre Point has a camera, an access point, and a main door that turns out to be
 
 ## Files
 
-- `index.html`, `style.css`, `app.js`: the page, words and buttons
+- `index.html`, `style.css`: the page
+- `app.js`: sends reports to the server and shows each agent's answer
 - `src/`: the 3D campus, rooms, equipment and animation
 - `world.js`: `src/` built into one file
 
