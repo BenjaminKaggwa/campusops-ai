@@ -632,7 +632,7 @@ export function lab({ scene, env, sky }) {
     VN = "The steps match the finding and don’t ask anyone to open mains equipment.";
   return {
     bounds: [-5.4, 5.4, -3.9, 4.1],
-    start: { p: V(0.9, 1.66, 3.9), look: V(-5.6, 1.62, -0.75), from: V(5.0, 2.55, 4.1) },
+    start: { p: V(2.0, 1.66, 4.0), look: V(-5.2, 1.7, -1.75), from: V(5.0, 2.55, 4.1) },
     idle: [V(-2.6, 2.25, -1.2), V(-1.3, 2.42, -1.9), V(0.9, 2.25, -1.4)],
     ao: { radius: 0.5, distanceExponent: 1.3, thickness: 1, scale: 1, samples: 12 },
     bloom: [0.22, 0.5, 0.95],
