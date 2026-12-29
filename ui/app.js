@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const satellites = new URLSearchParams(location.search).get("agents") === "satellites";
 
 let world = null; // the 3D campus
+let ready = false; // true once the rooms are loaded
 let scene = { mode: "outside", step: -1, devices: [] }; // what the 3D campus is showing
 let job = null; // the report being worked on
 let notice = null; // a short message that isn't about a report
@@ -171,7 +172,66 @@ function message() {
   return [ticket + " closed", done, job.plan.healthy ? "No fault was found." : "The simulated fix worked."];
 }
 
+// What each agent is doing, for the bar at the top and the tags on the drones.
+// Returns four [state, text] pairs: Intake, Diagnosis, Reviewer, You.
+function agentStates() {
+  const states = [["idle", "Reads the report"], ["idle", "Finds the fault"], ["idle", "Checks the fix"], ["idle", "Approve or reject"]];
+  if (!job) return states;
+  const step = currentStep();
+  const problem = job.error ? "No answer" : "Stopped";
+  const halted = job.error || job.stopped;
+
+  if (job.unknown) states[0] = ["stopped", "Needs more detail"];
+  if (job.unknown) return states;
+  if (!job.ticket) {
+    states[0] = halted ? ["stopped", problem] : ["working", "Reading"];
+    return states;
+  }
+  states[0] = ["done", job.device];
+
+  const diagnosed = job.plan && (step > 2 || job.refused || (step === 2 && scene.phase === 4));
+  if (!diagnosed) {
+    states[1] = halted ? ["stopped", problem] : ["working", step < 2 ? "Going there" : "Testing"];
+    return states;
+  }
+  states[1] = ["done", job.plan.finding.split(":")[0]];
+
+  if (job.refused) {
+    states[2] = ["stopped", "Not safe"];
+    return states;
+  }
+  if (!job.review || step < 4) {
+    states[2] = halted ? ["stopped", problem] : ["working", "Checking"];
+    return states;
+  }
+  states[2] = ["done", "Safe to try"];
+
+  if (job.result) states[3] = job.result === "closed" ? ["done", "Approved"] : ["stopped", "Rejected"];
+  else states[3] = halted ? ["stopped", problem] : ["working", "Your turn"];
+  return states;
+}
+
 // ---------- drawing the page ----------
+
+function drawAgents() {
+  const states = agentStates();
+  $("agents").hidden = false;
+  $("agents").replaceChildren();
+  ["Intake", "Diagnosis", "Reviewer", "You"].forEach((name, i) => {
+    const [state, text] = states[i];
+    const item = document.createElement("li");
+    const title = document.createElement("b");
+    const doing = document.createElement("span");
+    item.className = state;
+    title.textContent = name;
+    doing.textContent = doing.title = text;
+    item.append(document.createElement("i"), title, doing);
+    $("agents").append(item);
+  });
+  // Outside, the drones say what they are. At work, they say what they are doing.
+  const kind = ai === "gemini" ? "AI agent" : "Agent";
+  world.say(states.slice(0, 3).map(([state, text]) => (state === "idle" ? kind : text)));
+}
 
 function addRows(list, tag, values) {
   for (const value of values) {
@@ -219,18 +279,21 @@ function drawReports() {
 }
 
 function draw() {
-  if (!world) return;
+  if (!ready) return;
   const inside = scene.mode === "inside";
   const [who, line, detail] = message();
   const step = job ? currentStep() : -1;
   const working = job && !job.finished && !job.error;
   const deciding = working && step === 4 && Boolean(job.review);
 
+  $("stage").className = inside ? "inside" : "";
   $("title").textContent = inside ? scene.placeName : "CampusOps AI";
+  $("lead").textContent = inside ? "" : (ai === "gemini" ? "Three AI agents" : "Three agents") + " work out campus network faults. You approve the fix.";
   $("note").textContent =
-    (inside ? "" : "AI agents that triage campus network faults. Unofficial model based on public photos. ") +
-    "Simulated devices and faults. " +
-    (ai === "gemini" ? "Agents run on Gemini." : "Demo mode: keyword rules, no AI.");
+    (ai === "gemini" ? "Agents run on Gemini. " : "Demo mode: keyword rules, no AI. ") +
+    "Simulated devices and faults." +
+    (inside ? "" : " Unofficial model based on public photos.");
+  drawAgents();
   $("who").textContent = who;
   $("line").textContent = line;
   $("detail").textContent = detail;
@@ -344,6 +407,11 @@ async function start() {
     console.error(error);
     return fail("This browser can’t show 3D", "Turn on hardware acceleration, or try Chrome on a laptop.");
   }
+  // Get both rooms ready behind the still picture, so entering them is instant.
+  $("detail").textContent = "Getting the rooms ready.";
+  await world.prepare();
+  ready = true;
+  $("scene").style.opacity = $("labels").style.opacity = 1;
   world.sync(status.repaired);
   loadReports();
   // New reports keep arriving, so check for them while you are outside.

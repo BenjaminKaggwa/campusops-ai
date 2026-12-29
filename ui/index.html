@@ -10,9 +10,10 @@
 <body>
 <main id="stage">
   <img id="poster" src="images/start-drones.jpg" alt="">
-  <canvas id="scene" width="1440" height="810" role="img" aria-label="A 3D campus you can enter. Inside, three agents named Intake, Diagnosis and Reviewer work on the device you choose."></canvas>
+  <canvas id="scene" width="1440" height="810" role="img" aria-label="A 3D campus you can enter. Inside, three AI agents named Intake, Diagnosis and Reviewer work on the device you choose."></canvas>
   <canvas id="labels" width="2880" height="1620" aria-hidden="true"></canvas>
-  <header><h1 id="title">CampusOps AI</h1><p id="note"></p></header>
+  <header><h1 id="title">CampusOps AI</h1><p id="lead"></p><p id="note"></p></header>
+  <ol id="agents" aria-label="The agents and what they are doing" hidden></ol>
   <button id="leave" class="plain" hidden>Go outside</button>
   <section id="panel">
     <div aria-live="polite"><p id="who"></p><p id="line">Loading the campus</p><p id="detail"></p></div>
