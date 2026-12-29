@@ -628,8 +628,7 @@ export function lab({ scene, env, sky }) {
     wp = wallPort(g, -W + 0.072, 0.95, 3.4);
   let open = 0.42;
   const cc = camera(g, V(-W + 0.1, 2.55, -D + 0.42), 0.92, 0.36),
-    fd = screen(g, 1.3, 0.74, V(-W + 0.1, 1.72, -1.45), Math.PI / 2),
-    VN = "The steps match the finding and don’t ask anyone to open mains equipment.";
+    fd = screen(g, 1.3, 0.74, V(-W + 0.1, 1.72, -1.45), Math.PI / 2);
   return {
     bounds: [-5.4, 5.4, -3.9, 4.1],
     start: { p: V(2.0, 1.66, 4.0), look: V(-5.2, 1.7, -1.75), from: V(5.0, 2.55, 4.1) },
@@ -667,15 +666,7 @@ export function lab({ scene, env, sky }) {
         up: 0.3,
         pin: V(-W + 0.14, 2.26, 2.0),
         report: "The lab 3 door won’t lock",
-        tests: [
-          ["Ping the controller", "No reply"],
-          ["Power at the PoE splitter", "0 W"],
-          ["Lock loop", "Open, so the door released"],
-        ],
-        finding: "No power: check the power supply",
-        steps: ["Reseat the cable at the PoE splitter", "Test the lock with a card"],
         done: "The door shuts and the lock holds",
-        note: VN,
         set: (ok, k, dt) => {
           open += ((ok ? 0 : 0.42) - open) * Math.min(1, dt * 2.4);
           hinge.rotation.y = -open * 1.35;
@@ -695,15 +686,7 @@ export function lab({ scene, env, sky }) {
         pin: V(RX + 0.36, 1.3, RZ),
         pinDown: 1,
         report: "Half a row lost its network",
-        tests: [
-          ["Ping the switch", "Replies in 1 ms"],
-          ["Port 18", "Err-disabled"],
-          ["PoE in use", "112 of 370 W"],
-        ],
-        finding: "Port 18 shut itself down after an error",
-        steps: ["Find what tripped port 18", "Re-enable the port and watch it"],
         done: "Port 18 is up again",
-        note: VN,
         set: rk.set,
       },
       {
@@ -719,15 +702,7 @@ export function lab({ scene, env, sky }) {
         pin: V(AX, H - 0.16, AZ),
         pinDown: 1,
         report: "The Wi-Fi is slow in lab 3",
-        tests: [
-          ["Signal", "−82 dBm"],
-          ["Channel", "6, shared with 4 others"],
-          ["Power over Ethernet", "12.9 W"],
-        ],
-        finding: "Weak signal: check for interference or move the access point",
-        steps: ["Move it to a free 5 GHz channel", "Measure the signal again"],
         done: "Signal is −52 dBm on a clear channel",
-        note: VN,
         set: wf,
       },
       {
@@ -742,15 +717,7 @@ export function lab({ scene, env, sky }) {
         up: -0.05,
         pin: V(-W + 0.28, 2.7, -D + 0.6),
         report: "The lab 3 camera is black",
-        tests: [
-          ["Ping the camera", "No reply"],
-          ["Power over Ethernet", "6.2 W"],
-          ["Link light", "Off"],
-        ],
-        finding: "Powered but offline: check the network cable or switch port",
-        steps: ["Re-crimp the RJ45 plug to T568B", "Check the picture on the recorder"],
         done: "The picture is back on the wall screen",
-        note: VN,
         set: cc.set,
       },
       {
@@ -765,15 +732,7 @@ export function lab({ scene, env, sky }) {
         up: 0.28,
         pin: V(-W + 0.2, 1.96, -0.1),
         report: "Lab 3 power readings stopped",
-        tests: [
-          ["Display", "On"],
-          ["Ping the meter", "No reply"],
-          ["Last reading", "3 hours ago"],
-        ],
-        finding: "Powered but offline: check the network cable or switch port",
-        steps: ["Check the data cable, not the mains side", "Confirm new readings arrive"],
         done: "Readings are arriving again",
-        note: "The steps stay on the data cable. An electrician handles the mains side.",
         set: mt,
       },
       {
@@ -788,15 +747,7 @@ export function lab({ scene, env, sky }) {
         up: 0.42,
         pin: V(-W + 0.12, 1.05, 3.4),
         report: "This wall port is dead",
-        tests: [
-          ["Tone traced to", "Patch panel A, port 14"],
-          ["Continuity", "Pair 3 is open"],
-          ["Break is at", "31 m of 42 m"],
-        ],
-        finding: "Broken cable: pair 3 stops at 31 m",
-        steps: ["Move the port to the spare cable", "Test all four pairs"],
         done: "All four pairs pass",
-        note: VN,
         set: wp,
       },
       {
@@ -811,15 +762,7 @@ export function lab({ scene, env, sky }) {
         up: 0.2,
         pin: V(px, 1.4, pz - 0.15),
         report: "This computer won’t connect",
-        tests: [
-          ["Link light", "On"],
-          ["Ping the computer", "No reply"],
-          ["Its address", "169.254.18.7, self-assigned"],
-        ],
-        finding: "No address from DHCP: check the port’s VLAN",
-        steps: ["Put the port on the lab VLAN", "Renew the computer’s address"],
         done: "The computer has an address and is online",
-        note: VN,
         set: (ok) => {
           const m = ok ? uis[1] : off;
           if (pm.map !== m) {
@@ -1274,14 +1217,7 @@ export function centre({ scene, env, sky, theme }) {
         view: V(4.9, 1.75, -9.4),
         up: -0.1,
         pin: V(2.5, 3.85, -14.2),
-        tests: [
-          ["Ping the camera", "No reply"],
-          ["Power over Ethernet", "6.4 W"],
-          ["Link light", "Off"],
-        ],
         report: "The lobby camera is black",
-        finding: "Powered but offline: check the network cable or switch port",
-        steps: ["Check the network cable is seated", "Check the light on the switch port"],
         done: "The camera feed is back on the big screen",
         set: cv.set,
       },
@@ -1295,14 +1231,7 @@ export function centre({ scene, env, sky, theme }) {
         up: -0.1,
         pin: V(-6.4, 3.68, -8.6),
         pinDown: 1,
-        tests: [
-          ["Signal", "−79 dBm"],
-          ["Channel", "11, shared with 6 others"],
-          ["Power over Ethernet", "13.1 W"],
-        ],
         report: "The café Wi-Fi keeps dropping",
-        finding: "Weak signal: check for interference or move the access point",
-        steps: ["Look for anything causing interference", "Move the access point clear of the frame"],
         done: "Full signal across the food court",
         set: wf,
       },
@@ -1316,14 +1245,7 @@ export function centre({ scene, env, sky, theme }) {
         up: 0.4,
         pin: V(DX, 3.8, DZ + 0.2),
         healthy: 1,
-        tests: [
-          ["Ping the controller", "Replies in 2 ms"],
-          ["Power at the PoE splitter", "7.1 W"],
-          ["Lock loop", "Holding"],
-        ],
         report: "Is the main door working?",
-        finding: "Device looks healthy",
-        steps: ["No repair needed", "Test the door with a card"],
         done: "The door was fine all along",
         set: (ok, k, dt) => {
           op += ((ok ? 1 : 0) - op) * Math.min(1, dt * 1.8);

@@ -22,7 +22,19 @@ const FINAL = {
 };
 const NAMES = ["Intake", "Diagnosis", "Reviewer"],
   PLACES = { lab: "Lab 3", centre: "Centre Point" },
-  HOLD = [2.4, 3, 7.2, 4.4, 1e9, 5];
+  HOLD = [2.4, 3, 7.2, 4.4, 1e9, 5],
+  WHERE = {
+    "cctv-lobby": "centre",
+    "wifi-cafe": "centre",
+    "door-main": "centre",
+    "door-lab-3": "lab",
+    "switch-lab-3": "lab",
+    "wifi-lab-3": "lab",
+    "cctv-lab-3": "lab",
+    "meter-lab-3": "lab",
+    "port-lab-3": "lab",
+    "pc-lab-3": "lab",
+  };
 
 function orb() {
   const g = new THREE.Group(),
@@ -265,8 +277,6 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     fade = 0,
     fly = 0,
     goal = null,
-    rejected = null,
-    count = 0,
     tick = 0,
     heal = 0,
     hover = null,
@@ -277,7 +287,9 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     slow = 0,
     phase = 0,
     intro = 1,
-    free = 0;
+    free = 0,
+    allow = 0, // the last step the server has answered for
+    target = null; // a device to walk to
   const eye = { p: V(0, 0, 0), gp: V(0, 0, 0), yaw: 0, pitch: 0, gy: 0, gt: 0 },
     look = (p, at) => {
       const d = at.clone().sub(p);
@@ -296,21 +308,13 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       place,
       placeName: PLACES[place] || "",
       step,
-      ticket: count,
-      rejected,
       dev: dev && {
         id: dev.id,
         name: dev.name,
-        report: dev.report,
-        tests: dev.tests,
-        note: dev.note,
         run: !!dev.run,
-        finding: dev.finding,
-        steps: dev.steps,
         done: dev.done,
-        healthy: !!dev.healthy,
       },
-      devices: place && rooms[place] ? rooms[place].S.devices.map((d) => ({ id: d.id, name: d.name, ok: ok(d) })) : [],
+      devices: place && rooms[place] ? rooms[place].S.devices.map((d) => ({ id: d.id, name: d.name, report: d.report, ok: ok(d) })) : [],
     });
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const arrive = () => {
@@ -343,9 +347,33 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     mode = "inside";
     emit();
   };
+  const begin = (id) => {
+    dev = cur().S.devices.find((x) => x.id === id);
+    intro = 1;
+    cur().S.light?.(1);
+    phase = 0;
+    free = 0;
+    eye.gp.copy(dev.view);
+    const f = look(dev.view, dev.at);
+    eye.gy = near(eye.yaw, f[0]);
+    eye.gt = f[1];
+    step = 0;
+    t = 0;
+    emit();
+  };
+  const travel = () => {
+    if (!target) return;
+    if (mode === "outside" && !fly) api.enter(WHERE[target]);
+    else if (mode === "inside" && place !== WHERE[target]) api.leave();
+    else if (mode === "inside" && intro >= 1) {
+      const id = target;
+      target = null;
+      begin(id);
+    }
+  };
   const api = {
     enter(id) {
-      if (mode !== "outside") return;
+      if (mode !== "outside" || fly) return;
       goal = hot.find((h) => h.id === id);
       place = id;
       mode = "entering";
@@ -370,27 +398,26 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         emit();
       }
     },
-    pick(id) {
-      if (mode !== "inside" || (step >= 0 && step < 6 && step !== 4)) return;
-      const d = cur().S.devices.find((x) => x.id === id);
-      if (!d) return;
-      dev = d;
-      rejected = null;
-      intro = 1;
-      cur().S.light?.(1);
-      phase = 0;
-      free = 0;
-      const g = d.view;
-      eye.gp.copy(g);
-      const f = look(g, d.at);
-      eye.gy = near(eye.yaw, f[0]);
-      eye.gt = f[1];
-      if (ok(d)) {
-        step = 6;
-      } else {
-        step = calm.matches ? 4 : 0;
-        count++;
-      }
+    // Take the camera to a device, going in or out of buildings on the way.
+    visit(id) {
+      if (!WHERE[id]) return false;
+      target = id;
+      allow = 0;
+      return true;
+    },
+    // The server has answered, so the animation may run up to this step.
+    advance(n) {
+      allow = Math.max(allow, n);
+    },
+    // Devices that were already repaired when the page opened.
+    sync(ids) {
+      ids.forEach((id) => fixed.add(id));
+      emit();
+    },
+    stop() {
+      target = null;
+      if (step < 0) return;
+      step = 7;
       t = 0;
       emit();
     },
@@ -404,7 +431,6 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     },
     reject() {
       if (step !== 4) return;
-      rejected = count;
       step = 7;
       t = 0;
       emit();
@@ -432,7 +458,6 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
           [eye.gy, eye.gt] = look(dev.view, dev.at);
           step = o.step ?? -1;
           t = o.t ?? 0;
-          count = 1;
           phase = o.phase ?? (step > 2 ? 4 : 0);
           if (step >= 5 && t > 1.7) fixed.add(dev.id);
         }
@@ -487,7 +512,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       tan = n ? tmp.set(n.z, 0, -n.x).normalize().clone() : null,
       sz = r.id === "lab" ? 1 : 2.1;
     const TT = dev ? t + (dev.run ? 0 : 1.9) : 0,
-      B0 = dev?.brk ?? 1;
+      B0 = dev && !ok(dev) ? (dev.brk ?? 1) : 1;
     eye.aim = null;
     S.devices.forEach((d) => {
       if (!d.tr) return;
@@ -497,11 +522,11 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
       }
       if (step === 2) {
         const h = B0 * ease(t / 2.7),
-          bad = t > 2.75 ? 1 : 0;
+          bad = t > 2.75 && !ok(d) ? 1 : 0;
         d.tr.set(h, 0x8fd8ff, Math.min(1, t * 3), B0, bad, k);
         if (t < 2.7) eye.aim = d.tr.at;
-      } else if (step === 3) d.tr.set(B0, 0x8fd8ff, 0.8, B0, 1, k);
-      else if (step === 4) d.tr.set(B0, 0x8fd8ff, 0.55, B0, 1, k);
+      } else if (step === 3) d.tr.set(B0, 0x8fd8ff, 0.8, B0, ok(d) ? 0 : 1, k);
+      else if (step === 4) d.tr.set(B0, 0x8fd8ff, 0.55, B0, ok(d) ? 0 : 1, k);
       else if (step === 5) {
         const h = ease(t / 1.6);
         d.tr.set(h, 0x5fffb4, 1 - ease((t - 3.4) / 1.2), 1, 0, k);
@@ -798,7 +823,10 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     k += dt;
     if (step >= 0 && step < 6) {
       t += dt;
-      const T2 = t + (dev.run ? 0 : 1.9);
+      // Step n + 1 needs an answer from the server. Until then, hold just before the end.
+      const wait = step < 4 && allow < step + 1,
+        T2 = t + (dev.run ? 0 : 1.9);
+      if (wait) t = Math.min(t, step === 2 ? 5.3 - (dev.run ? 0 : 1.9) : HOLD[step]);
       if (step === 2) {
         const ph = T2 > 5.6 ? 4 : T2 > 4.8 ? 3 : T2 > 3.9 ? 2 : T2 > 3 ? 1 : 0;
         if (ph !== phase) {
@@ -810,7 +838,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         fixed.add(dev.id);
         emit();
       }
-      if ((step === 2 ? T2 : t) > HOLD[step]) {
+      if (!wait && (step === 2 ? T2 : t) > HOLD[step]) {
         if (step === 5) {
           step = 6;
         } else step++;
@@ -825,6 +853,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
         slow = 0;
       }
     } else slow = Math.max(0, slow - 1);
+    travel();
     paint(dt);
   };
   const io = new IntersectionObserver((e) => {
@@ -928,7 +957,7 @@ export function mountWorld(kind, canvas, overlay, onState, font, A = {}) {
     if (!c) return;
     const h = probe();
     if (h) {
-      mode === "outside" ? api.enter(h) : api.pick(h);
+      mode === "outside" ? api.enter(h) : A.onPick?.(h);
       return;
     }
     if (mode === "inside" && !(step >= 0 && step < 6)) {
